@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Official Eventium SDK for Java.
+
+  Two deliberate decisions worth reading before the dependency list:
+
+  1. ZERO runtime dependencies. The JDK's own java.net.http.HttpClient
+     (java.net.http, final since 11) covers HTTP/1.1, HTTP/2, TLS, timeouts,
+     an async API returning CompletableFuture, and streaming bodies via
+     Flow.Publisher. Pulling in OkHttp or Apache HttpClient would add a
+     version conflict for every host application, and for what the contract
+     needs it buys nothing.
+
+  2. NO JSON LIBRARY either, for the same reason. Jackson and Gson are the two
+     most common source of dependency conflicts in a Java host application,
+     and an SDK is a library: it does not get to pick the application's JSON
+     stack. A small internal parser is written and tested instead, and typed
+     models are hand-written on top of it. If a future release needs a
+     library, it goes behind an optional module, never on the default path.
+
+  Minimum Java 17 - the oldest LTS still receiving updates with a modern
+  language level (records, sealed interfaces, pattern matching for instanceof,
+  text blocks). Tested on 17, 21 and 25.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>ai.eventium</groupId>
+  <artifactId>eventium-sdk</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+
+  <name>Eventium SDK for Java</name>
+  <description>Official Java client for the Eventium API</description>
+  <!-- Verified 200 on 2026-11-11. Every URL in this file was fetched; see
+       sdk/python/tests/test_package_metadata.py for why that is a rule. -->
+  <url>https://developer.eventium.ai/sdks/</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <organization>
+    <!-- Titan Virtual Corp. is the legal owner; Eventium is the product.
+         Both taken from https://www.eventium.ai/contact. -->
+    <name>Titan Virtual Corp.</name>
+    <url>https://www.eventium.ai/contact</url>
+  </organization>
+
+  <developers>
+    <developer>
+      <name>Titan Virtual Corp.</name>
+      <email>info@titanvx.com</email>
+      <organization>Titan Virtual Corp.</organization>
+      <organizationUrl>https://www.eventium.ai/contact</organizationUrl>
+    </developer>
+  </developers>
+
+  <!-- OD-7 SCM half RESOLVED 2026-12-09: the SDK is distributed from a public
+       GitHub repository, so there is a reachable, verified SCM URL. The earlier
+       absence (the self-hosted Gitea answered 303 to a login page) is retired.
+       The ai.eventium namespace verification and the GPG signing key remain the
+       owner-exclusive Maven Central prerequisites (OD-7). -->
+  <scm>
+    <url>https://github.com/TitanCognitive/eventium-sdk-java</url>
+    <connection>scm:git:https://github.com/TitanCognitive/eventium-sdk-java.git</connection>
+    <developerConnection>scm:git:https://github.com/TitanCognitive/eventium-sdk-java.git</developerConnection>
+  </scm>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <junit.version>5.11.4</junit.version>
+    <!-- Overridable, because a literal <excludedGroups>live</excludedGroups>
+         in the plugin configuration wins over -DexcludedGroups and made the
+         live suite unreachable from any command line: every invocation
+         reported BUILD SUCCESS with "Tests run: 0". Run them with
+         -Dsurefire.excluded.groups= -Dgroups=live -->
+    <surefire.excluded.groups>live</surefire.excluded.groups>
+  </properties>
+
+  <dependencies>
+    <!-- Test scope only. The shipped jar has no dependencies at all. -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- Apache-2.0 section 4(d): a redistributor must propagate NOTICE if
+           one is present, so it has to be IN the jar rather than only in the
+           repository. META-INF is where every Apache artifact puts them. -->
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+        <configuration>
+          <compilerArgs>
+            <arg>-Xlint:all</arg>
+            <!-- An SDK's warnings are its users' warnings. -->
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <!-- The live suite reaches the real gateway; it is opt-in, exactly
+               as `pytest -m live` and `npm run test:live` are. Opt-in has to
+               mean reachable: this reads a property so the exclusion can be
+               cleared, which a literal value here could not be. -->
+          <excludedGroups>${surefire.excluded.groups}</excludedGroups>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Implementation-Title>Eventium SDK for Java</Implementation-Title>
+              <Implementation-Vendor>Titan Virtual Corp.</Implementation-Vendor>
+              <Automatic-Module-Name>ai.eventium.sdk</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.3.1</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals><goal>jar-no-fork</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.11.2</version>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals><goal>jar</goal></goals>
+          </execution>
+        </executions>
+        <configuration>
+          <!-- Maven Central rejects a release whose javadoc does not build,
+               so this failing in CI is better than at release time. -->
+          <doclint>all,-missing</doclint>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <!-- `mvn test -Plive` runs the live checks. They skip, rather than
+           fail, when no credential is present. -->
+      <id>live</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <excludedGroups></excludedGroups>
+              <groups>live</groups>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>
