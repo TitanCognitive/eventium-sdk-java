@@ -3,6 +3,7 @@ package ai.eventium.sdk;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,8 +86,12 @@ class ContractCoverageTest {
         return out;
     }
 
-    /** Walk up from the module directory to the repository's sdk/ directory. */
-    private static Path sdkRoot() {
+    /**
+     * The monorepo sdk/ root (the directory holding {@code contract/openapi.json}
+     * alongside the language SDKs), or {@code null} when this is the standalone
+     * published repo, whose top level is only LICENSE/NOTICE/pom.xml/README/src.
+     */
+    private static Path monorepoRootOrNull() {
         Path here = Path.of("").toAbsolutePath();
         for (Path candidate = here; candidate != null; candidate = candidate.getParent()) {
             if (Files.isDirectory(candidate.resolve("contract"))
@@ -94,7 +99,29 @@ class ContractCoverageTest {
                 return candidate;
             }
         }
-        throw new AssertionError("could not locate the sdk/ directory from " + here);
+        return null;
+    }
+
+    /**
+     * The monorepo sdk/ root, or a SKIP (not a failure) when it is absent.
+     *
+     * <p>The cross-SDK contract and cross-language-agreement tests read sibling
+     * paths — {@code contract/openapi.json}, the Python and TypeScript sources —
+     * that exist only in the monorepo. In the standalone published repo they are
+     * gone, and a developer who clones it and runs {@code mvn test} must see
+     * these SKIP with a reason, not FAIL: a guard that fails for an environmental
+     * reason gets waived, and a waived guard teaches that guards are negotiable.
+     * They still run (and still catch drift) in the monorepo / CI, which is the
+     * only place their siblings exist.
+     */
+    private static Path sdkRoot() {
+        Path root = monorepoRootOrNull();
+        assumeTrue(
+                root != null,
+                "cross-SDK contract tests require the monorepo layout "
+                        + "(contract/openapi.json alongside the language SDKs); "
+                        + "skipped in the standalone published repo");
+        return root;
     }
 
     private static String sha256(byte[] bytes) {
