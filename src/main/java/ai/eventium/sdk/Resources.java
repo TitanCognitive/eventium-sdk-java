@@ -890,7 +890,7 @@ public final class Resources {
          * {@code POST /api/workspaces/{workspace_id}/memory-selection}
          *
          * <p>Selects which Atlas memory the workspace reads and writes. It
-         * changes which memory authority answers, and never bypasses D20L.
+         * changes which memory authority answers, and never bypasses the required memory broker.
          */
         public Map<String, Object> selectMemory(
                 String workspaceId, Map<String, Object> selection) {

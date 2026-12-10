@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * author address nobody had verified. Maven Central metadata is
  * <strong>immutable per version</strong>, so a wrong link is published
  * forever — and a package whose support link 404s is the same class of defect
- * as the {@code titanvx_sdk} example that named a package existing nowhere.
+ * as an earlier example that named a package existing nowhere.
  *
  * <p>URLs are checked against an allow-list that records the date each was
  * fetched. A URL that is not on the list fails the build, which forces someone
