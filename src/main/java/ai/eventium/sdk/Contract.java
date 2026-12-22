@@ -38,7 +38,7 @@ public final class Contract {
         }
     }
 
-    /** The {@code info.version} of the pinned contract, e.g. {@code 2026-08-11}. */
+    /** The {@code info.version} of the pinned contract, e.g. {@code 2026-12-10.1}. */
     public static String version() {
         Object info = snapshot().get("info");
         if (info instanceof Map) {

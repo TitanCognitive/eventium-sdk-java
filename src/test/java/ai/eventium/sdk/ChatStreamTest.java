@@ -2,6 +2,7 @@ package ai.eventium.sdk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,15 @@ import java.util.Map;
 
 /** NDJSON chat streaming: parsing, termination, cancellation, resumption. */
 class ChatStreamTest {
+
+    /**
+     * Every streamed turn needs a thread. {@code threadId} became REQUIRED on
+     * {@code chat().stream} in this release: the operation has no notion of a
+     * turn without a thread, and the gateway refuses a request that omits it.
+     * These tests used to call {@code stream("hi")} alone -- precisely the
+     * call that could never have worked against the real service.
+     */
+    private static final String STREAM_THREAD_ID = "7f3b9c21-5d64-4e1a-9b02-0c8e4a1d6f35";
 
     private static final String REQUEST_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
@@ -60,7 +70,7 @@ class ChatStreamTest {
     void yieldsEventsInOrder() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             List<String> types = new ArrayList<>();
             for (ChatEvent e : stream) {
                 types.add(e.type().orElseThrow());
@@ -78,7 +88,7 @@ class ChatStreamTest {
     void concatenatesText() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             assertEquals("Red is a colour.", stream.text());
         }
     }
@@ -89,7 +99,7 @@ class ChatStreamTest {
     void handlesChunkBoundaries(int chunkSize) throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), chunkSize);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             assertEquals("Red is a colour.", stream.text());
         }
     }
@@ -99,7 +109,7 @@ class ChatStreamTest {
     void parsesFinalLineWithoutNewline() throws IOException {
         try (MockGateway gateway = streaming(happyStream(false), 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             assertEquals(5, stream.collect().size());
         }
     }
@@ -109,7 +119,7 @@ class ChatStreamTest {
     void ignoresBlankLines() throws IOException {
         try (MockGateway gateway = streaming("\n\n" + happyStream(true) + "\n\n", 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             assertEquals(5, stream.collect().size());
         }
     }
@@ -124,7 +134,7 @@ class ChatStreamTest {
                         "retryable", true)) + "\n";
         try (MockGateway gateway = streaming(body, 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             StreamException error = assertThrows(StreamException.class, stream::collect);
             assertEquals("ATLAS_UNAVAILABLE", error.code());
             assertEquals("memory authority unreachable", error.getMessage());
@@ -142,7 +152,7 @@ class ChatStreamTest {
                 + event(2, "response.delta", Map.of("delta", "Red")) + "\n";
         try (MockGateway gateway = streaming(body, 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             StreamException error = assertThrows(StreamException.class, stream::collect);
             assertEquals("STREAM_TRUNCATED", error.code());
             assertTrue(error.retryable());
@@ -157,7 +167,7 @@ class ChatStreamTest {
                 + event(1, "response.delta", Map.of("delta", "x")) + "\n";
         try (MockGateway gateway = streaming(body, 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             StreamException error = assertThrows(StreamException.class, stream::collect);
             assertEquals("STREAM_OUT_OF_ORDER", error.code());
         }
@@ -169,7 +179,7 @@ class ChatStreamTest {
         String body = event(1, "request.accepted", null) + "\nthis is not json\n";
         try (MockGateway gateway = streaming(body, 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             assertThrows(ApiResponseException.class, stream::collect);
         }
     }
@@ -182,7 +192,7 @@ class ChatStreamTest {
                     MockGateway.canonicalError("ENTITLEMENT_REQUIRED", "no chat access", false));
             try (Eventium client = gateway.client()) {
                 PermissionDeniedException error = assertThrows(
-                        PermissionDeniedException.class, () -> client.chat().stream("hi"));
+                        PermissionDeniedException.class, () -> client.chat().stream("hi", STREAM_THREAD_ID));
                 assertEquals("ENTITLEMENT_REQUIRED", error.code());
             }
         }
@@ -194,7 +204,7 @@ class ChatStreamTest {
         try (MockGateway gateway = new MockGateway()) {
             gateway.route("POST", Paths.CHAT_STREAM, 401, MockGateway.LIVE_401_BAD_KEY);
             try (Eventium client = gateway.client()) {
-                assertThrows(AuthenticationException.class, () -> client.chat().stream("hi"));
+                assertThrows(AuthenticationException.class, () -> client.chat().stream("hi", STREAM_THREAD_ID));
             }
         }
     }
@@ -204,7 +214,7 @@ class ChatStreamTest {
     void stoppingEarlyCancels() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client()) {
-            ChatStream stream = client.chat().stream("hi");
+            ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID);
             try (ChatStream held = stream) {
                 for (ChatEvent e : held) {
                     if ("response.delta".equals(e.type().orElse(""))) {
@@ -225,21 +235,78 @@ class ChatStreamTest {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client();
                 ChatStream stream =
-                        client.chat().stream("hi", null, null, null, null, "evt-3")) {
+                        client.chat().stream(
+                                "hi", STREAM_THREAD_ID, null, null, null, null, null, null,
+                                "evt-3")) {
             stream.collect();
             assertEquals("evt-3", gateway.last().header("Last-Event-ID"));
         }
     }
 
     @Test
-    @DisplayName("accepts ndjson and sends the message")
+    @DisplayName("sends every field POST /api/chat/stream requires")
     void requestShape() throws IOException {
+        // The BODY is the subject here, not the parsing. Walked against
+        // production 2026-12-11: the gateway names one missing field per 422
+        // and the sequence ends at schema_version, thread_id,
+        // client_request_id, message as an OBJECT with a UUID id, and mode.
+        // This test asserted only that message == "hi", which is exactly the
+        // shape the gateway refuses with "message must be an object."
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             stream.collect();
+            Map<String, Object> body = gateway.last().body();
             assertEquals("application/x-ndjson", gateway.last().header("Accept"));
-            assertEquals("hi", gateway.last().body().get("message"));
+            assertEquals("1.0", body.get("schema_version"));
+            assertEquals(STREAM_THREAD_ID, body.get("thread_id"));
+            assertEquals("auto", body.get("mode"));
+            java.util.UUID.fromString((String) body.get("client_request_id"));
+
+            Object message = body.get("message");
+            assertTrue(message instanceof Map, "message must be an object, not a string");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> messageObject = (Map<String, Object>) message;
+            java.util.UUID.fromString((String) messageObject.get("id"));
+            assertEquals("hi", messageObject.get("content"));
+
+            // The header the gateway enforces, which no SDK sent before this.
+            String key = gateway.last().header("Idempotency-Key");
+            assertNotNull(key, "no Idempotency-Key was sent on a POST");
+            assertFalse(key.isEmpty(), "the minted key was empty");
+        }
+    }
+
+    @Test
+    @DisplayName("refuses the thread mode enum on the stream operation")
+    void streamModeIsItsOwnEnum() throws IOException {
+        // "single"/"multi" belong to thread creation. Two closed enums on two
+        // operations in one namespace is a standing invitation to send one to
+        // the other, and the gateway would answer 422.
+        try (MockGateway gateway = streaming(happyStream(true), 0);
+                Eventium client = gateway.client()) {
+            IllegalArgumentException error = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.chat().stream(
+                            "hi", STREAM_THREAD_ID, "single", null, null, null, null, null, null));
+            assertTrue(error.getMessage().contains("mode must be one of"), error.getMessage());
+            assertEquals(0, gateway.totalRequests());
+        }
+    }
+
+    @Test
+    @DisplayName("sends a caller-supplied client_request_id unchanged")
+    void callerRequestIdIsPreserved() throws IOException {
+        // Resuming requires re-sending the SAME value: an unknown
+        // client_request_id on reconnect makes the server dispatch a second
+        // execution rather than re-attaching, a silent duplicate run.
+        String mine = "9c0f1e2d-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
+        try (MockGateway gateway = streaming(happyStream(true), 0);
+                Eventium client = gateway.client();
+                ChatStream stream = client.chat().stream(
+                        "hi", STREAM_THREAD_ID, "auto", mine, null, null, null, null, null)) {
+            stream.collect();
+            assertEquals(mine, gateway.last().body().get("client_request_id"));
         }
     }
 
@@ -248,7 +315,7 @@ class ChatStreamTest {
     void refusesEmptyMessage() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client()) {
-            assertThrows(IllegalArgumentException.class, () -> client.chat().stream("   "));
+            assertThrows(IllegalArgumentException.class, () -> client.chat().stream("   ", STREAM_THREAD_ID));
             assertEquals(0, gateway.totalRequests());
         }
     }
@@ -259,7 +326,9 @@ class ChatStreamTest {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client()) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                    () -> client.chat().stream("hi", null, "not-a-uuid", null, null, null));
+                    () -> client.chat().stream(
+                            "hi", STREAM_THREAD_ID, null, null, null, "not-a-uuid", null,
+                            null, null));
             assertTrue(error.getMessage().contains("workspaceId"));
             assertEquals(0, gateway.totalRequests());
         }
@@ -270,7 +339,7 @@ class ChatStreamTest {
     void singlePass() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             stream.collect();
             assertThrows(IllegalStateException.class, stream::iterator);
         }
@@ -281,7 +350,7 @@ class ChatStreamTest {
     void closeIsIdempotent() throws IOException {
         try (MockGateway gateway = streaming(happyStream(true), 0);
                 Eventium client = gateway.client()) {
-            ChatStream stream = client.chat().stream("hi");
+            ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID);
             stream.close();
             stream.close();
             assertFalse(stream.completed());
@@ -297,7 +366,7 @@ class ChatStreamTest {
                 + event(4, "done", Map.of()) + "\n";
         try (MockGateway gateway = streaming(body, 0);
                 Eventium client = gateway.client();
-                ChatStream stream = client.chat().stream("hi")) {
+                ChatStream stream = client.chat().stream("hi", STREAM_THREAD_ID)) {
             List<ChatEvent> events = stream.collect();
             assertTrue(events.stream()
                     .anyMatch(e -> "atlas.no_evidence".equals(e.type().orElse(""))));

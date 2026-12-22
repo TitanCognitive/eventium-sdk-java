@@ -42,7 +42,28 @@ final class Paths {
     static final String WORKSPACE_MEMORY_SELECTION =
             "/api/workspaces/{workspace_id}/memory-selection";
 
-    /** The table, for the coverage test. Keys match the other SDKs' names. */
+    // Added 2026-12-04. These three operations were live on the gateway and
+    // absent from THIS table only -- the seven other SDKs with a path table
+    // already carried them. Measured per table with a control path present
+    // in all eight, because an earlier grep over whole language trees
+    // reported java as covered: it was matching the vendored openapi.json
+    // and test fixtures, not the table the coverage test reads.
+    static final String DEV_AGENT_MODELS = "/api/dev/agent/models";
+    static final String DEV_AGENT_TURN = "/api/dev/agent/turn";
+    static final String DEVELOPER_MCP_TEST_CATALOG =
+            "/api/developer/mcp-test/catalog";
+
+    /**
+     * The table, for the coverage test.
+     *
+     * <p>The keys are camelCase, which is this file's own convention and
+     * NOT the other SDKs' -- python and kotlin both use snake_case
+     * ({@code documents_ingest}). The previous comment claimed they
+     * matched; corrected in place rather than left to mislead a future
+     * cross-language key comparison. Nothing compares the keys today:
+     * the coverage test compares PATHS, derived from the vendored
+     * contract.
+     */
     static final Map<String, String> ALL = Map.ofEntries(
             Map.entry("health", HEALTH),
             Map.entry("healthDeps", HEALTH_DEPS),
@@ -68,6 +89,9 @@ final class Paths {
             Map.entry("marketplaceListings", MARKETPLACE_LISTINGS),
             Map.entry("marketplaceInstall", MARKETPLACE_INSTALL),
             Map.entry("documentsIngest", DOCUMENTS_INGEST),
+            Map.entry("devAgentModels", DEV_AGENT_MODELS),
+            Map.entry("devAgentTurn", DEV_AGENT_TURN),
+            Map.entry("developerMcpTestCatalog", DEVELOPER_MCP_TEST_CATALOG),
             Map.entry("mediaUploadsInit", MEDIA_UPLOADS_INIT),
             Map.entry("workspaceAgentSelection", WORKSPACE_AGENT_SELECTION),
             Map.entry("workspaceMemorySelection", WORKSPACE_MEMORY_SELECTION));

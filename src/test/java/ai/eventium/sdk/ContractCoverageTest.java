@@ -3,7 +3,6 @@ package ai.eventium.sdk;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -86,12 +85,8 @@ class ContractCoverageTest {
         return out;
     }
 
-    /**
-     * The monorepo sdk/ root (the directory holding {@code contract/openapi.json}
-     * alongside the language SDKs), or {@code null} when this is the standalone
-     * published repo, whose top level is only LICENSE/NOTICE/pom.xml/README/src.
-     */
-    private static Path monorepoRootOrNull() {
+    /** Walk up from the module directory to the repository's sdk/ directory. */
+    private static Path sdkRoot() {
         Path here = Path.of("").toAbsolutePath();
         for (Path candidate = here; candidate != null; candidate = candidate.getParent()) {
             if (Files.isDirectory(candidate.resolve("contract"))
@@ -99,29 +94,7 @@ class ContractCoverageTest {
                 return candidate;
             }
         }
-        return null;
-    }
-
-    /**
-     * The monorepo sdk/ root, or a SKIP (not a failure) when it is absent.
-     *
-     * <p>The cross-SDK contract and cross-language-agreement tests read sibling
-     * paths — {@code contract/openapi.json}, the Python and TypeScript sources —
-     * that exist only in the monorepo. In the standalone published repo they are
-     * gone, and a developer who clones it and runs {@code mvn test} must see
-     * these SKIP with a reason, not FAIL: a guard that fails for an environmental
-     * reason gets waived, and a waived guard teaches that guards are negotiable.
-     * They still run (and still catch drift) in the monorepo / CI, which is the
-     * only place their siblings exist.
-     */
-    private static Path sdkRoot() {
-        Path root = monorepoRootOrNull();
-        assumeTrue(
-                root != null,
-                "cross-SDK contract tests require the monorepo layout "
-                        + "(contract/openapi.json alongside the language SDKs); "
-                        + "skipped in the standalone published repo");
-        return root;
+        throw new AssertionError("could not locate the sdk/ directory from " + here);
     }
 
     private static String sha256(byte[] bytes) {
@@ -139,9 +112,9 @@ class ContractCoverageTest {
         Map<String, Object> contract = Contract.snapshot();
         Map<?, ?> info = (Map<?, ?>) contract.get("info");
         assertEquals("Eventium API", info.get("title"));
-        assertEquals("2026-08-11", info.get("version"));
-        assertEquals(34, Contract.paths().size());
-        assertEquals(39, publishedOperations().size());
+        assertEquals("2026-12-10.1", info.get("version"));
+        assertEquals(37, Contract.paths().size());
+        assertEquals(42, publishedOperations().size());
     }
 
     @Test
@@ -153,7 +126,13 @@ class ContractCoverageTest {
         assertEquals("apiKey", apiKey.get("type"));
         assertEquals("header", apiKey.get("in"));
         assertEquals("X-Api-Key", apiKey.get("name"));
-        assertTrue(schemes.containsKey("BearerAuth"));
+        // INVERTED 2026-12-02, not deleted. This asserted the PRESENCE of a
+        // credential production refuses. The gateway at bab89f9 removed BearerAuth
+        // from the published contract, so the absence is now the property worth
+        // guarding: an SDK advertising a rejected auth scheme sends developers to
+        // debug their token instead of their header.
+        assertFalse(schemes.containsKey("BearerAuth"));
+        assertEquals(java.util.Set.of("ApiKeyAuth"), schemes.keySet());
     }
 
     @Test
@@ -179,8 +158,8 @@ class ContractCoverageTest {
         Map<String, Object> locked =
                 Json.parseObject(Files.readString(lock, StandardCharsets.UTF_8));
         assertEquals(Contract.version(), locked.get("contract_version"));
-        assertEquals(34L, locked.get("path_count"));
-        assertEquals(39L, locked.get("operation_count"));
+        assertEquals(37L, locked.get("path_count"));
+        assertEquals(42L, locked.get("operation_count"));
         assertEquals(
                 sha256(Files.readAllBytes(sdkRoot().resolve("contract/openapi.json"))),
                 locked.get("file_sha256"));

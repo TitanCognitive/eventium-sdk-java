@@ -466,8 +466,27 @@ public final class Eventium implements AutoCloseable {
         } else if (options.bearerToken() != null) {
             builder.header("Authorization", "Bearer " + options.bearerToken());
         }
-        if (spec.idempotencyKey != null && !spec.idempotencyKey.isEmpty()) {
-            builder.header("Idempotency-Key", spec.idempotencyKey);
+        // The gateway requires Idempotency-Key on EVERY mutating operation, not
+        // only on the five the published contract marks required. Measured
+        // 2026-12-11: POST /api/chat/threads without it answers
+        // 422 VALIDATION_FAILED, details.field = "Idempotency-Key", and the
+        // server's own IdempotencyService.claim defaults to required=True at
+        // roughly thirty call sites -- 21 of which compute their path at
+        // runtime, so the surface cannot be enumerated from outside. Minting
+        // here, where the credential header is already assembled, is what
+        // makes the rule hold for operations nobody listed and for ones the
+        // server adds later. Safe methods get none: nothing to deduplicate.
+        //
+        // spec.idempotencyKey stays the CALLER's value and is the ONLY thing
+        // RetryPolicy sees -- see the note there. The two must not be merged.
+        String wireIdempotencyKey = spec.idempotencyKey;
+        if ((wireIdempotencyKey == null || wireIdempotencyKey.isEmpty())
+                && !RetryPolicy.SAFE_METHODS.contains(
+                        spec.method.toUpperCase(java.util.Locale.ROOT))) {
+            wireIdempotencyKey = java.util.UUID.randomUUID().toString();
+        }
+        if (wireIdempotencyKey != null && !wireIdempotencyKey.isEmpty()) {
+            builder.header("Idempotency-Key", wireIdempotencyKey);
         }
         if (spec.requestId != null && !spec.requestId.isEmpty()) {
             // The gateway echoes X-Request-ID into error envelopes, which is

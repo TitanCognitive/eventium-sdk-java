@@ -2,6 +2,7 @@ package ai.eventium.sdk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,7 +86,14 @@ class ResourcesTest {
                 assertEquals("degraded", client.health().dependencies().get("atlas"));
                 PublicConfig config = client.platform().config();
                 assertEquals("https://mcp.eventium.ai/mcp", config.mcpUrl());
-                assertEquals(Boolean.TRUE, config.featureFlags().get("mcp_enabled"));
+                // featureFlags() was removed before first publication (see
+                // PublicConfig:45, 2026-12-04); the TS lane did the same in 7939a1e.
+                // The ASSERTION BELOW IS KEPT ANYWAY, because it does not use the
+                // removed accessor -- it reads raw(), which the removal note itself
+                // says still carries feature_flags. So it pins the property that
+                // survived the removal rather than the one that went away, and
+                // dropping it would have silently retired a live guarantee.
+                assertEquals(Map.of("mcp_enabled", Boolean.TRUE), config.raw().get("feature_flags"));
             }
         }
     }
@@ -598,7 +606,16 @@ class ResourcesTest {
                         .initUpload(Map.of("filename", "a.png", "content_type", "image/png"));
                 assertEquals("u1", result.get("upload_id"));
                 assertEquals("a.png", gateway.last().body().get("filename"));
-                assertEquals(null, gateway.last().header("Idempotency-Key"));
+                // INVERTED 2026-12-11. This asserted the header was ABSENT when
+                // the caller passed none -- it encoded the defect as the
+                // expectation, so it would have failed the fix and passed the
+                // bug. The gateway requires Idempotency-Key on every mutating
+                // operation (422 VALIDATION_FAILED, details.field), so the
+                // transport mints one. Assert it is a real value, not just
+                // non-null: an empty string is also "not null".
+                String mintedKey = gateway.last().header("Idempotency-Key");
+                assertNotNull(mintedKey, "no Idempotency-Key was sent on a POST");
+                assertFalse(mintedKey.isEmpty(), "the minted key was empty");
 
                 client.media().initUpload(Map.of("filename", "a.png"), "abc-123");
                 assertEquals("abc-123", gateway.last().header("Idempotency-Key"));

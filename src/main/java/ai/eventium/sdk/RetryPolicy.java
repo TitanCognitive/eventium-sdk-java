@@ -111,6 +111,19 @@ public final class RetryPolicy {
      * retried: the request may well have been applied, and a silent duplicate
      * is worse than an error the caller can see.
      */
+    /**
+     * Whether a failed request may be sent again.
+     *
+     * <p>{@code idempotencyKey} is the CALLER's value and never the transport's
+     * minted one, and that distinction is load-bearing rather than tidy. The
+     * transport attaches a key to every unsafe request, because the gateway
+     * requires the header far more widely than the published contract declares.
+     * A predicate reading the wire value would make every POST retryable in one
+     * step -- including the operations where nothing establishes that the server
+     * has a claim to deduplicate against. A retry there is a second write, not a
+     * replay. A caller who passes their own key has accepted that trade; a
+     * minted key says only that the gateway demanded a header.
+     */
     public boolean shouldRetry(ApiStatusException error, String method, String idempotencyKey) {
         if (!RETRYABLE_STATUSES.contains(error.status()) && !error.retryableStated()) {
             return false;

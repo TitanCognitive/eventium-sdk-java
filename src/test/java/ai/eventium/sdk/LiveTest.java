@@ -294,7 +294,13 @@ class LiveTest {
                 .streamTimeout(java.time.Duration.ofMinutes(3))
                 .retry(RetryPolicy.none()).env(name -> null).build())) {
             try (ChatStream stream =
-                    client.chat().stream("Reply with the single word: ready.")) {
+                    client.chat().stream(
+                            "Reply with the single word: ready.",
+                            client.chat().threads()
+                                    .create("single",
+                                            java.util.UUID.randomUUID().toString(),
+                                            "java live stream shape")
+                                    .id())) {
                 List<ChatEvent> events = stream.collect();
                 assertFalse(events.isEmpty(), "the stream produced no events");
                 assertTrue(stream.completed());

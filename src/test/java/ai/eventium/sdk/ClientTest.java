@@ -161,8 +161,8 @@ class ClientTest {
     @Test
     @DisplayName("exposes the contract it was built against")
     void exposesContract() {
-        assertEquals("2026-08-11", Contract.version());
-        assertEquals(34, Contract.paths().size());
+        assertEquals("2026-12-10.1", Contract.version());
+        assertEquals(37, Contract.paths().size());
         assertEquals("0.1.0", Version.VERSION);
     }
 

@@ -82,6 +82,13 @@ public final class Resources {
                 "items", "data", "results", "threads", "scopes", "tools",
                 "skills", "endpoints", "deliveries", "events", "listings",
                 "keys",
+                // Appended for the 2026-12-09.3 re-pin (SDK-DEFECT-01): the
+                // contract declares these array collections and page() must
+                // find them or a 200 reads as []. api_key_scopes + models were
+                // added by the 2026-11-20 developer operations; access_overlays
+                // + privileged_grants by CapabilityDocumentV1
+                // (GET /api/me/capabilities). Appended, never inserted.
+                "api_key_scopes", "models", "access_overlays", "privileged_grants",
             };
             List<Object> raw = null;
             for (String key : keys) {
@@ -588,6 +595,14 @@ public final class Resources {
     public static final class Chat extends Base {
         private final ChatThreads threads;
 
+        /**
+         * The {@code mode} enum of {@code POST /api/chat/stream}, which is a
+         * DIFFERENT closed set from thread creation's. Conflating the two
+         * sends {@code "single"} to an operation that accepts none of it.
+         */
+        private static final java.util.Set<String> STREAM_MODES =
+                java.util.Set.of("auto", "write", "rule");
+
         Chat(Eventium client) {
             super(client);
             this.threads = new ChatThreads(client);
@@ -604,22 +619,71 @@ public final class Resources {
          * so the connection is released even if you stop reading early, which
          * is also how a turn is cancelled from the client side.
          */
-        public ChatStream stream(String message) {
-            return stream(message, null, null, null, null, null);
+        public ChatStream stream(String message, String threadId) {
+            return stream(message, threadId, "auto", null, null, null, null, null, null);
         }
 
+        /**
+         * {@code threadId} is REQUIRED and {@code mode} is the STREAM enum.
+         *
+         * <p>REWRITTEN 2026-12-11 because every earlier build of this method
+         * produced a request the gateway rejects outright. It sent
+         * {@code {"message": "<text>"}} plus an optional {@code thread_id};
+         * walked against production, the gateway answers
+         * {@code 422 "message must be an object."} and then names each further
+         * missing field in turn. The required set is {@code schema_version},
+         * {@code thread_id}, {@code client_request_id}, {@code message} as an
+         * object whose {@code id} is a UUID, and {@code mode} -- at which point
+         * the request passes validation and reaches the application.
+         * {@code message.id} is required by the server and is NOT surfaced at
+         * the top level of the published schema, so a reader of the contract
+         * alone would not know to send it.
+         *
+         * <p>The single-argument {@code stream(message)} overload is gone: it
+         * could not succeed, and it was the form our own README showed.
+         *
+         * <p>Re-send the SAME {@code clientRequestId} when resuming with
+         * {@code lastEventId}. An unknown value on reconnect makes the server
+         * dispatch a second execution instead of re-attaching to the first,
+         * which is a silent duplicate run rather than a visible error.
+         *
+         * <p>{@code mode} is {@code auto}, {@code write} or {@code rule}. It is
+         * a DIFFERENT closed set from thread creation's {@code single}/
+         * {@code multi}; sending one to the other is a 422.
+         */
         public ChatStream stream(
                 String message,
                 String threadId,
+                String mode,
+                String clientRequestId,
+                String messageId,
                 String workspaceId,
                 String projectId,
                 String channelId,
                 String lastEventId) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("message", Validate.text(message, "message"));
-            if (threadId != null) {
-                body.put("thread_id", Validate.text(threadId, "threadId"));
+            String streamMode = mode == null ? "auto" : mode;
+            if (!STREAM_MODES.contains(streamMode)) {
+                throw new IllegalArgumentException(
+                        "mode must be one of " + STREAM_MODES + ", received " + streamMode);
             }
+            Map<String, Object> messageObject = new LinkedHashMap<>();
+            messageObject.put(
+                    "id",
+                    messageId == null
+                            ? java.util.UUID.randomUUID().toString()
+                            : Validate.uuid(messageId, "messageId"));
+            messageObject.put("content", Validate.text(message, "message"));
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("schema_version", "1.0");
+            body.put("thread_id", Validate.uuid(threadId, "threadId"));
+            body.put(
+                    "client_request_id",
+                    clientRequestId == null
+                            ? java.util.UUID.randomUUID().toString()
+                            : Validate.uuid(clientRequestId, "clientRequestId"));
+            body.put("message", messageObject);
+            body.put("mode", streamMode);
             if (workspaceId != null) {
                 body.put("workspace_id", Validate.uuid(workspaceId, "workspaceId"));
             }
@@ -890,7 +954,7 @@ public final class Resources {
          * {@code POST /api/workspaces/{workspace_id}/memory-selection}
          *
          * <p>Selects which Atlas memory the workspace reads and writes. It
-         * changes which memory authority answers, and never bypasses the required memory broker.
+         * changes which memory authority answers, and never bypasses Atlas.
          */
         public Map<String, Object> selectMemory(
                 String workspaceId, Map<String, Object> selection) {

@@ -242,7 +242,7 @@ A `ChatStream` reads a live socket: it is single-pass and not thread-safe.
 The contract this release was built against ships inside the jar:
 
 ```java
-Contract.version();     // "2026-08-11"
+Contract.version();     // "2026-12-10.1"
 Contract.paths().size() // 34
 ```
 

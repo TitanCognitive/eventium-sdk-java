@@ -28,7 +28,7 @@ public record ChatThread(
 
     /** Build a ChatThread from a decoded response object. */
     static ChatThread from(Map<String, Object> raw) {
-        Map<String, Object> source = Json.immutable(raw);
+        Map<String, Object> source = Json.immutable(unwrap(raw));
         return new ChatThread(
                 source,
                 firstNonNull(Json.string(source, "id"), Json.string(source, "thread_id")),
@@ -39,6 +39,34 @@ public record ChatThread(
                 Json.string(source, "project_id"),
                 Json.string(source, "channel_id"),
                 Json.string(source, "created_at"));
+    }
+
+    /**
+     * Unwrap the {@code thread} envelope the gateway actually returns.
+     *
+     * <p>Measured against production 2026-12-11: {@code POST /api/chat/threads}
+     * answers {@code {"schema_version":"1.0","thread":{...,"id":"<uuid>"}}}.
+     * Reading {@code id} from the OUTER object therefore yields null on every
+     * successful create -- the call works, the thread exists, and the SDK hands
+     * back an object with no id. Nothing failed, so nothing reported it.
+     *
+     * <p>Both shapes are accepted rather than only the nested one: several
+     * fixtures return the thread flat, and a reader that handles one shape of a
+     * response it did not construct is a reader waiting for the other shape.
+     */
+    private static Map<String, Object> unwrap(Map<String, Object> raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        Object nested = raw.get("thread");
+        if (nested instanceof Map<?, ?> map) {
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                out.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+            return out;
+        }
+        return raw;
     }
 
     /** id, when the response carried it. */

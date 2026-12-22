@@ -42,9 +42,15 @@ public record PublicConfig(
         return Optional.ofNullable(apexPublicUrl);
     }
 
-    /** The feature-flag object, or an empty map. */
-    public Map<String, Object> featureFlags() {
-        return Json.object(raw, "feature_flags");
-    }
+    // featureFlags() removed before first publication, 2026-12-04, as a
+    // release decision. It was a DERIVED accessor over `raw` -- never a record
+    // component -- so nothing is stored differently and nothing is lost:
+    // raw() still holds the whole decoded response.
+    //
+    // Why: eight of the nine flags the server advertises appear in no
+    // conditional on the deployed pin. A published accessor would make every
+    // key a contract we could not remove without a breaking change. Adding to
+    // a published SDK is easy; removing is breaking. Expose individual flags,
+    // typed, once they enforce something.
 
 }

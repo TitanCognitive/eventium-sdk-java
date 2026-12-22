@@ -74,6 +74,17 @@
   </scm>
 
   <properties>
+    <!-- The source commit the artifact was built from. Maven declares NO commit by
+         default: a POM's <scm> block names the REPOSITORY, not the REVISION, and a
+         plain `mvn deploy` records no sha anywhere. So these artifacts would have gone
+         to Maven Central naming no commit, and Central permits deprecation but never
+         unpublish, so such an artifact is untraceable permanently, from first upload.
+         Supplied at publish time: -Dgit.commit=$(git rev-parse HEAD). It defaults to
+         `unknown` so an ordinary `mvn package` still builds, and the publish gate
+         refuses an upload that would carry `unknown`. Build tolerates; publish refuses.
+         An entry rather than buildnumber-maven-plugin because manifestEntries is
+         already wired here, so this needs no new plumbing. -->
+    <git.commit>unknown</git.commit>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -150,6 +161,7 @@
               <Implementation-Title>Eventium SDK for Java</Implementation-Title>
               <Implementation-Vendor>Titan Virtual Corp.</Implementation-Vendor>
               <Automatic-Module-Name>ai.eventium.sdk</Automatic-Module-Name>
+              <Git-Commit>${git.commit}</Git-Commit>
             </manifestEntries>
           </archive>
         </configuration>
@@ -199,6 +211,72 @@
             <configuration>
               <excludedGroups></excludedGroups>
               <groups>live</groups>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <profile>
+      <!-- Maven Central publication. OPT-IN (`mvn -Prelease deploy`), so an
+           ordinary `mvn test`/`install` never needs a signing key present and
+           never hangs on a pinentry prompt. The full procedure, the security
+           model, and the owner-exclusive prerequisites are in
+           docs/RELEASE-MAVEN-CENTRAL.md — read it before running a deploy.
+
+           The two prerequisites this profile cannot supply, and must not:
+             * the `ai.eventium` namespace, verified in an authenticated
+               Sonatype Central session (owner-exclusive);
+             * the GPG signing key. A Central signature is an identity
+               assertion about who published the artifact, so the key is
+               owner-held: generated OFFLINE, public half on the keyservers,
+               and only an exported SIGNING SUBKEY ever reaches a build host.
+           No credential or passphrase is in this file; both come from the
+           running machine's ~/.m2/settings.xml (server id `central`, and the
+           gpg passphrase), scoped to the owner's machine or a protected CI
+           environment — never a shared/dind-sharing runner. -->
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+            <configuration>
+              <!-- loopback pinentry: the passphrase is supplied non-
+                   interactively (settings.xml or -Dgpg.passphrase=…), so a
+                   one-shot or CI deploy signs without a TTY prompt and does
+                   not hang. Select the subkey with -Dgpg.keyname=<subkey-id>!
+                   (the trailing ! forces that exact subkey, not the primary). -->
+              <gpgArguments>
+                <arg>--pinentry-mode</arg>
+                <arg>loopback</arg>
+              </gpgArguments>
+            </configuration>
+          </plugin>
+
+          <plugin>
+            <!-- The Sonatype Central Portal publisher (the current path for a
+                 namespace registered on central.sonatype.com; OSSRH/nexus-
+                 staging is the retired one). autoPublish=false uploads a
+                 deployment the owner reviews and releases in the Portal — a
+                 first publication under a brand-new namespace should be looked
+                 at, not auto-released. -->
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.7.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
             </configuration>
           </plugin>
         </plugins>

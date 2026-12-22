@@ -191,8 +191,8 @@ class JsonTest {
     @DisplayName("parses the pinned contract, which is the largest real document we have")
     void parsesThePinnedContract() {
         Map<String, Object> contract = Contract.snapshot();
-        assertEquals("2026-08-11", Contract.version());
-        assertEquals(34, Contract.paths().size());
+        assertEquals("2026-12-10.1", Contract.version());
+        assertEquals(37, Contract.paths().size());
         assertFalse(contract.isEmpty());
     }
 }
